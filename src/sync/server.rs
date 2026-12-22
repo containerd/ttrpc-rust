@@ -635,11 +635,6 @@ impl Server {
                                                     Err(crossbeam::channel::SendError(e)) => {
                                                         error!("Send workload error {:?}", e);
                                                         quit_reader.store(true, Ordering::SeqCst);
-                                                        control_tx_reader.send(()).unwrap_or_else(
-                                                            |err| {
-                                                                trace!("Failed to send {:?}", err)
-                                                            },
-                                                        );
                                                         break;
                                                     }
                                                 }
@@ -649,13 +644,6 @@ impl Server {
                                                     trace!("Socket error {}", y);
                                                     drop(cancel_tx);
                                                     quit_reader.store(true, Ordering::SeqCst);
-                                                    // the client connection would be closed and
-                                                    // the connection dealing main thread would
-                                                    // have exited.
-                                                    control_tx_reader.send(()).unwrap_or_else(
-                                                        |err| trace!("Failed to send {:?}", err),
-                                                    );
-                                                    trace!("Socket error send control_tx");
                                                     break;
                                                 }
                                                 _ => {
@@ -666,6 +654,9 @@ impl Server {
                                         }
                                     }
 
+                                    // Shutdown can set quit while the client handler is
+                                    // waiting in control_rx.recv().
+                                    let _ = control_tx_reader.send(());
                                     trace!("read message thread quit");
                                 });
                             let reader = match reader {
